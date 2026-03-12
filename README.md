@@ -2,7 +2,7 @@
 
 LangGraph-powered DOM analysis with pluggable browser automation (Playwright, Puppeteer, Selenium), Express API, and Socket.IO live updates.
 
-**Requires Node.js 18+.** (Puppeteer/Playwright/Selenium and LangGraph require it.)
+**Requires Node.js 18+ to run.** (Puppeteer/Playwright/Selenium and LangGraph require it.)
 
 ## Setup
 
@@ -10,13 +10,13 @@ LangGraph-powered DOM analysis with pluggable browser automation (Playwright, Pu
 npm install
 ```
 
-If install fails (e.g. Puppeteer postinstall on older Node), use:
+Postinstall scripts are skipped (see `.npmrc`) so install completes on any Node. **Use Node 18+ to run the app.** After switching to Node 18+, install browser binaries once:
 
 ```bash
-npm install --ignore-scripts
+npx playwright install
 ```
 
-Then use Node 18+ to run (e.g. `nvm use 18` or system Node 18+).
+(Puppeteer will download Chromium on first use when run under Node 18+.)
 
 Optional: create `screenshots` dir (created automatically at runtime if missing).
 
