@@ -48,8 +48,8 @@ const StateAnnotation = Annotation.Root({
 
 async function parseTask(state) {
   const task = state.task ?? '';
-  const urlMatch = task.match(/on\s+(https?:\/\/[^\s]+)/);
-  const url = urlMatch ? urlMatch[1] : 'https://example.com';
+  const urlMatch = task.match(/on\s+(https?:\/\/[^\s,]+)/);
+  const url = urlMatch ? urlMatch[1].replace(/,+$/, '') : 'https://example.com';
   const editMatch = task.match(/edit\s+(.+?)\s*,/);
   const editAction = editMatch ? editMatch[1] : 'placeholder text';
   const toolMatch = task.match(/use\s+(\w+)/);

@@ -56,6 +56,14 @@ Connect to receive `update` events: `parse`, `execute` (with `visuals`), `analyz
 
 Before/after screenshots: `GET /screenshots/before.png`, `GET /screenshots/after.png`.
 
+## Testing
+
+End-to-end test (starts server on `E2E_PORT` (default 31999), POSTs `/analyze`, asserts response). **Requires Node 18+ and Playwright installed.**
+
+```bash
+npm run test:e2e
+```
+
 ## Env
 
 - `PORT` — server port (default 3000)
