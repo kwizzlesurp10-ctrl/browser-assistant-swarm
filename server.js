@@ -25,6 +25,8 @@ const server = http.createServer(app);
 const io = new Server(server);
 
 const PORT = process.env.PORT || 3000;
+const OLLAMA_URL = 'http://localhost:11434/api/generate';
+const MODEL = 'llama3.2';
 
 app.use(express.json());
 app.use('/screenshots', express.static(SCREENSHOTS_DIR));
@@ -38,34 +40,61 @@ const StateAnnotation = Annotation.Root({
   task: Annotation(),
   tool: Annotation(),
   url: Annotation(),
-  editAction: Annotation(),
   beforeDom: Annotation(),
   afterDom: Annotation(),
-  visuals: Annotation(),
-  editsLog: Annotation(),
   analysis: Annotation(),
+  actions: Annotation(),
+  step: Annotation({ reducer: (a, b) => (a ?? 0) + (b ?? 1) }), // Track steps for multi-step tasks
 });
+
+async function callOllama(prompt) {
+  try {
+    const response = await fetch(OLLAMA_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: MODEL,
+        prompt: prompt,
+        stream: false,
+        format: 'json'
+      })
+    });
+    if (!response.ok) throw new Error(`Ollama error: ${response.statusText}`);
+    const data = await response.json();
+    return JSON.parse(data.response);
+  } catch (error) {
+    console.error('Ollama Error:', error);
+    return null;
+  }
+}
 
 async function parseTask(state) {
   const task = state.task ?? '';
-  const urlMatch = task.match(/on\s+(https?:\/\/[^\s,]+)/);
-  const url = urlMatch ? urlMatch[1].replace(/,+$/, '') : 'https://example.com';
-  const editMatch = task.match(/edit\s+(.+?)\s*,/);
-  const editAction = editMatch ? editMatch[1] : 'placeholder text';
-  const toolMatch = task.match(/use\s+(\w+)/);
-  const tool = toolMatch ? toolMatch[1].toLowerCase() : 'playwright';
-  io.emit('update', { stage: 'parse', message: `Parsed: ${url}, Tool: ${tool}` });
-  return { url, editAction, tool };
+  const prompt = `
+    Analyze the following user task for a browser assistant.
+    User Task: "${task}"
+    
+    Extract:
+    1. url (if mentioned, otherwise null)
+    2. actionType (e.g., "edit", "style", "analyze", "click", "navigate")
+    3. tool (default to "playwright")
+    
+    Return ONLY a JSON object: {"url": "...", "actionType": "...", "tool": "..."}
+  `;
+  
+  const extracted = await callOllama(prompt);
+  const url = extracted?.url || 'https://example.com';
+  const tool = extracted?.tool || 'playwright';
+  
+  io.emit('update', { stage: 'parse', message: `AI Intent: ${extracted?.actionType || 'General Task'}` });
+  return { url, tool, step: 1 };
 }
 
 async function executeBrowser(state) {
-  const { url, editAction, tool } = state;
+  if (state.beforeDom) return {}; // Skip if extension provided DOM
+  const { url, tool } = state;
   let browser;
-  let driver;
   let beforeDom = '';
-  let afterDom = '';
-  const visuals = [];
-
   try {
     if (tool === 'playwright') {
       browser = await chromium.launch({ headless: process.env.HEADLESS !== '0' });
@@ -73,98 +102,86 @@ async function executeBrowser(state) {
       const page = await context.newPage();
       await page.goto(url, { waitUntil: 'networkidle' });
       beforeDom = await page.evaluate(() => document.documentElement.outerHTML);
-      await page.screenshot({ path: path.join(SCREENSHOTS_DIR, 'before.png') });
-      await page.evaluate((edit) => {
-        const input = document.querySelector('input');
-        if (input) input.placeholder = `Edited: ${edit}`;
-      }, editAction);
-      await page.keyboard.down('Control');
-      await page.keyboard.press('KeyA');
-      await page.keyboard.up('Control');
-      afterDom = await page.evaluate(() => document.documentElement.outerHTML);
-      await page.screenshot({ path: path.join(SCREENSHOTS_DIR, 'after.png') });
-      visuals.push('screenshots/before.png', 'screenshots/after.png');
-    } else if (tool === 'puppeteer') {
-      browser = await puppeteer.launch({ headless: process.env.HEADLESS !== '0' });
-      const page = await browser.newPage();
-      await page.goto(url, { waitUntil: 'networkidle2' });
-      beforeDom = await page.evaluate(() => document.documentElement.outerHTML);
-      await page.screenshot({ path: path.join(SCREENSHOTS_DIR, 'before.png') });
-      await page.evaluate((edit) => {
-        const input = document.querySelector('input');
-        if (input) input.placeholder = `Edited: ${edit}`;
-      }, editAction);
-      await page.keyboard.down('Control');
-      await page.keyboard.press('A');
-      await page.keyboard.up('Control');
-      afterDom = await page.evaluate(() => document.documentElement.outerHTML);
-      await page.screenshot({ path: path.join(SCREENSHOTS_DIR, 'after.png') });
-      visuals.push('screenshots/before.png', 'screenshots/after.png');
-    } else if (tool === 'selenium') {
-      driver = await new Builder().forBrowser('chrome').build();
-      await driver.get(url);
-      beforeDom = await driver.executeScript('return document.documentElement.outerHTML');
-      await driver.takeScreenshot().then((data) =>
-        fs.writeFileSync(path.join(SCREENSHOTS_DIR, 'before.png'), Buffer.from(data, 'base64'))
-      );
-      await driver.executeScript(
-        `const el = document.querySelector('input'); if (el) el.placeholder = 'Edited: ${editAction.replace(/'/g, "\\'")}';`
-      );
-      const actions = driver.actions();
-      await actions.keyDown(Key.CONTROL).sendKeys('a').keyUp(Key.CONTROL).perform();
-      afterDom = await driver.executeScript('return document.documentElement.outerHTML');
-      await driver.takeScreenshot().then((data) =>
-        fs.writeFileSync(path.join(SCREENSHOTS_DIR, 'after.png'), Buffer.from(data, 'base64'))
-      );
-      visuals.push('screenshots/before.png', 'screenshots/after.png');
     }
-    io.emit('update', { stage: 'execute', visuals });
   } finally {
     if (browser) await browser.close();
-    if (driver) await driver.quit();
   }
+  return { beforeDom };
+}
 
-  return { beforeDom, afterDom, visuals };
+async function decideActions(state) {
+  const { task, beforeDom, step } = state;
+  
+  const prompt = `
+    You are a Browser Assistant. Based on the User Task and the provided DOM snippet, decide on the next actions.
+    This is step ${step}.
+    
+    User Task: "${task}"
+    DOM Snippet (simplified): ${beforeDom.substring(0, 8000)}...
+    
+    Available Actions:
+    1. {"type": "inject-css", "value": "CSS_CODE"}
+    2. {"type": "modify-dom", "selector": "CSS_SELECTOR", "text": "NEW_TEXT"}
+    3. {"type": "click", "selector": "CSS_SELECTOR"}
+    4. {"type": "navigate", "url": "URL"}
+    
+    Return a JSON object with:
+    - "actions": An array of actions to perform NOW.
+    - "done": true if the task is fully complete, false if more steps might be needed.
+    - "reasoning": Brief explanation of your choice.
+    
+    Example: {"actions": [{"type": "click", "selector": "#submit"}], "done": false, "reasoning": "Clicking submit to proceed to next page."}
+  `;
+  
+  const response = await callOllama(prompt);
+  const actions = response?.actions || [];
+  const done = response?.done ?? true;
+  
+  io.emit('update', { stage: 'decide', actions, reasoning: response?.reasoning });
+  return { actions, analysis: { done, reasoning: response?.reasoning } };
 }
 
 async function analyzeResults(state) {
-  const { beforeDom, afterDom } = state;
-  const editsLog = diff.diffLines(beforeDom ?? '', afterDom ?? '');
-  const analysis = {
-    dom_changes: editsLog.filter((part) => part.added || part.removed),
-    performance: {},
-    suggestions: ['Enhance with AI selectors'],
-  };
+  const { actions, analysis } = state;
   io.emit('update', { stage: 'analyze', analysis });
-  console.log('Session logged for billing');
-  return { editsLog, analysis };
+  return { analysis };
 }
 
 const graph = new StateGraph(StateAnnotation)
   .addNode('parseTask', parseTask)
   .addNode('executeBrowser', executeBrowser)
+  .addNode('decideActions', decideActions)
   .addNode('analyzeResults', analyzeResults)
   .addEdge(START, 'parseTask')
   .addEdge('parseTask', 'executeBrowser')
-  .addEdge('executeBrowser', 'analyzeResults')
+  .addEdge('executeBrowser', 'decideActions')
+  .addEdge('decideActions', 'analyzeResults')
   .addEdge('analyzeResults', END);
 
 const memory = new MemorySaver();
 const runnableGraph = graph.compile({ checkpointer: memory });
 
-app.post('/analyze', async (req, res) => {
-  const { task } = req.body;
+app.post('/assist', async (req, res) => {
+  const { task, html, url } = req.body;
   if (!task) return res.status(400).json({ error: 'Task required' });
 
   try {
-    const config = { configurable: { thread_id: 'dom-thread' } };
-    const result = await runnableGraph.invoke({ task }, config);
-    res.json(result);
+    const config = { configurable: { thread_id: `assist-${Date.now()}` } };
+    const result = await runnableGraph.invoke({ 
+      task, 
+      beforeDom: html,
+      url: url || '' 
+    }, config);
+    res.json({
+      analysis: result.analysis,
+      actions: result.actions
+    });
   } catch (error) {
+    console.error('Assist Error:', error);
     res.status(500).json({ error: error.message });
   }
 });
 
 server.listen(PORT, () =>
-  console.log(`DOMAnalyzer Swarm v4.0 (LangGraph) on port ${PORT}`)
+  console.log(`DOMAnalyzer Multi-Step API (Ollama) on port ${PORT}`)
 );

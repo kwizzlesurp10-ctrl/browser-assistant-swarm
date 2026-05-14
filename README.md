@@ -68,3 +68,15 @@ npm run test:e2e
 
 - `PORT` — server port (default 3000)
 - `HEADLESS=0` — run browser with GUI (default is headless)
+
+## Troubleshooting
+
+**Playwright: “Unable to locate package libicu74” / “Package libxml2 has no installation candidate”**
+
+`sudo npx playwright install-deps` targets older distros. On **Ubuntu 25.10** (and similar) install the equivalents manually:
+
+```bash
+sudo apt-get install -y libxml2-16 libicu76 libasound2t64
+```
+
+(Use `libasound2` instead of `libasound2t64` on older Ubuntu. Use `libicu72` if `libicu76` is not available.) Headless mode often works without these; only install if the browser fails to launch.
