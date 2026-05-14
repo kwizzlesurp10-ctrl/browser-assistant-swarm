@@ -1,4 +1,4 @@
-# DOMAnalyzer Swarm v4
+# Browser Assistant Swarm
 
 LangGraph-powered DOM analysis with pluggable browser automation (Playwright, Puppeteer, Selenium), Express API, and Socket.IO live updates.
 
@@ -48,6 +48,10 @@ curl -X POST http://localhost:3000/analyze \
   -d '{"task": "Test form on https://example.com, edit CSS, demo visually, use playwright"}'
 ```
 
+**POST /assist**
+
+Body: `{ "task": "string", "html": "string (optional)", "url": "string (optional)" }` — used by the extension when the active tab’s DOM is sent as `html`; response is `{ "analysis", "actions" }`.
+
 **Socket.IO**
 
 Connect to receive `update` events: `parse`, `execute` (with `visuals`), `analyze` (with `analysis`).
@@ -58,7 +62,7 @@ Before/after screenshots: `GET /screenshots/before.png`, `GET /screenshots/after
 
 ## Testing
 
-End-to-end test (starts server on `E2E_PORT` (default 31999), POSTs `/analyze`, asserts response). **Requires Node 18+ and Playwright installed.**
+End-to-end test (starts the server on a free port, or on `E2E_PORT` when set, POSTs `/analyze`, asserts response). **Requires Node 18+ and Playwright installed.**
 
 ```bash
 npm run test:e2e
@@ -67,6 +71,7 @@ npm run test:e2e
 ## Env
 
 - `PORT` — server port (default 3000)
+- `E2E_PORT` — port used by `npm run test:e2e` when set; otherwise a free port is chosen
 - `HEADLESS=0` — run browser with GUI (default is headless)
 
 ## Troubleshooting

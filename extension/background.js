@@ -4,5 +4,5 @@ chrome.sidePanel
   .catch((error) => console.error(error));
 
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('DOMAnalyzer Browser Assistant installed.');
+  console.log('Browser Assistant Swarm extension installed.');
 });
