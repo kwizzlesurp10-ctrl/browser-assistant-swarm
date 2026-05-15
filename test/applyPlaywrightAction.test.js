@@ -14,19 +14,111 @@ test('inject-css calls addStyleTag with content', async () => {
   assert.equal(calls[0].content, 'body{margin:0}');
 });
 
+function locatorStub(match, handlers = {}) {
+  const node = {
+    count: async () => (match ? 1 : 0),
+    isVisible: handlers.isVisible ?? (async () => true),
+    isEditable: handlers.isEditable ?? (async () => true),
+    evaluate: handlers.evaluate ?? (async (fn) => fn({ tagName: 'INPUT' })),
+    click: handlers.click ?? (async () => {}),
+    fill: handlers.fill ?? (async () => {}),
+    press: handlers.press ?? (async () => {}),
+    scrollIntoViewIfNeeded: async () => {},
+  };
+  return {
+    count: async () => (match ? 1 : 0),
+    nth: () => node,
+    first: () => node,
+  };
+}
+
 test('click uses locator click', async () => {
   const clicks = [];
   const page = {
-    locator: (sel) => ({
-      first: () => ({
+    locator: (sel) =>
+      locatorStub(sel === '#go', {
         click: async () => {
           clicks.push(sel);
         },
       }),
-    }),
+    waitForTimeout: async () => {},
   };
-  await applyPlaywrightAction(page, { type: 'click', selector: '#go' });
+  const result = await applyPlaywrightAction(page, { type: 'click', selector: '#go' });
+  assert.equal(result.ok, true);
   assert.deepEqual(clicks, ['#go']);
+});
+
+test('click skips missing selector without throwing', async () => {
+  let clicked = false;
+  const page = {
+    locator: () => locatorStub(false, { click: async () => { clicked = true; } }),
+    waitForTimeout: async () => {},
+  };
+  const result = await applyPlaywrightAction(page, { type: 'click', selector: '.h1' });
+  assert.equal(result.ok, false);
+  assert.equal(result.skipped, true);
+  assert.equal(clicked, false);
+  assert.match(result.reason, /h1/);
+});
+
+test('click fixes .h1 to h1 before lookup', async () => {
+  const selectors = [];
+  const page = {
+    locator: (sel) => {
+      selectors.push(sel);
+      return locatorStub(sel === 'h1');
+    },
+    waitForTimeout: async () => {},
+  };
+  const result = await applyPlaywrightAction(page, { type: 'click', selector: '.h1' });
+  assert.equal(result.ok, true);
+  assert.ok(selectors.includes('h1'));
+});
+
+test('modify-dom normalizes [name=q] to textarea and fills', async () => {
+  let filled = false;
+  const page = {
+    locator: (sel) =>
+      locatorStub(sel === 'textarea[name="q"]', {
+        evaluate: async (fn) => fn({ tagName: 'TEXTAREA' }),
+        fill: async () => {
+          filled = true;
+        },
+      }),
+  };
+  const result = await applyPlaywrightAction(page, {
+    type: 'modify-dom',
+    selector: '[name="q"]',
+    text: 'golden duck',
+  });
+  assert.equal(result.ok, true);
+  assert.equal(filled, true);
+});
+
+test('modify-dom falls back from input[name=q] to textarea', async () => {
+  const tried = [];
+  let filled = false;
+  const page = {
+    locator: (sel) => {
+      tried.push(sel);
+      const isTextarea = sel === 'textarea[name="q"]';
+      return locatorStub(isTextarea, {
+        evaluate: async (fn) => fn({ tagName: 'TEXTAREA' }),
+        fill: async () => {
+          filled = true;
+        },
+      });
+    },
+  };
+  const result = await applyPlaywrightAction(page, {
+    type: 'modify-dom',
+    selector: "input[name='q']",
+    text: 'golden duck',
+  });
+  assert.equal(result.ok, true);
+  assert.equal(filled, true);
+  assert.equal(result.selectorResolved, 'textarea[name="q"]');
+  assert.ok(tried.includes("input[name='q']"));
 });
 
 test('modify-dom fills input fields', async () => {
@@ -34,15 +126,12 @@ test('modify-dom fills input fields', async () => {
   const page = {
     locator: (sel) => {
       assert.equal(sel, '#q');
-      return {
-        first: () => ({
-          count: async () => 1,
-          evaluate: async (fn) => fn({ tagName: 'INPUT' }),
-          fill: async (text) => {
-            fillArg = text;
-          },
-        }),
-      };
+      return locatorStub(true, {
+        evaluate: async (fn) => fn({ tagName: 'INPUT' }),
+        fill: async (text) => {
+          fillArg = text;
+        },
+      });
     },
   };
   await applyPlaywrightAction(page, { type: 'modify-dom', selector: '#q', text: 'hello' });
@@ -64,16 +153,15 @@ test('navigate calls page.goto', async () => {
 test('modify-dom sets textContent on non-input', async () => {
   let textArg;
   const page = {
-    locator: () => ({
-      first: () => ({
-        count: async () => 1,
+    locator: () =>
+      locatorStub(true, {
+        isEditable: async () => false,
         evaluate: async (fn, arg) => {
           if (arg === undefined) return fn({ tagName: 'DIV' });
           textArg = arg;
           return undefined;
         },
       }),
-    }),
   };
   await applyPlaywrightAction(page, { type: 'modify-dom', selector: 'p', text: 'hi' });
   assert.equal(textArg, 'hi');

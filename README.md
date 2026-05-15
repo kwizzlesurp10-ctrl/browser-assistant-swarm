@@ -1,24 +1,56 @@
-# Browser Assistant Swarm
+# OpenComet Browser Assistant
 
-LangGraph-powered DOM analysis with pluggable browser automation (Playwright, Puppeteer, Selenium), Express API, and Socket.IO live updates.
+**Fully open-source AI browser + personal agent** — merged from **Browser Assistant Swarm** (control plane) and the OpenComet architecture (open Chromium stack + local LLM agent).
 
-**Requires Node.js 18+ to run.** (Puppeteer/Playwright/Selenium and LangGraph require it.)
+| Layer | This repo |
+|--------|-----------|
+| **Browser engine** | Chromium via Playwright (headless/headed); Puppeteer & Selenium optional |
+| **Rendering / JS** | Site-controlled Blink + V8 (pages you automate) |
+| **Agent core** | LangGraph (`/assist`) + multi-step loop (`/analyze`) |
+| **Local inference** | Ollama (default) · optional **vLLM** (OpenAI-compatible) |
+| **Open tools** | Playwright actions, DOM navigator, screenshots, Chrome MV3 side panel |
+| **Surfaces** | Dashboard `http://localhost:3000` · REST API · `extension/` side panel |
+
+```mermaid
+flowchart TB
+  subgraph surfaces["Surfaces"]
+    D[Dashboard UI]
+    E[Chrome extension]
+    API[REST + Socket.IO]
+  end
+  subgraph agent["Open agent core"]
+    LG[LangGraph]
+    MS[Multi-step analyze]
+  end
+  subgraph llm["Local inference"]
+    O[Ollama]
+    V[vLLM optional]
+  end
+  subgraph browser["Open browser automation"]
+    PW[Playwright Chromium]
+    PU[Puppeteer]
+    SE[Selenium]
+  end
+  D --> API
+  E --> API
+  API --> LG
+  API --> MS
+  LG --> O
+  LG --> V
+  MS --> O
+  MS --> V
+  MS --> PW
+  LG --> PW
+```
+
+**Requires Node.js 18+.**
 
 ## Setup
 
 ```bash
 npm install
+npx playwright install   # once, on Node 18+
 ```
-
-Postinstall scripts are skipped (see `.npmrc`) so install completes on any Node. **Use Node 18+ to run the app.** After switching to Node 18+, install browser binaries once:
-
-```bash
-npx playwright install
-```
-
-(Puppeteer will download Chromium on first use when run under Node 18+.)
-
-Optional: create `screenshots` dir (created automatically at runtime if missing).
 
 ## Run
 
@@ -26,79 +58,71 @@ Optional: create `screenshots` dir (created automatically at runtime if missing)
 npm start
 ```
 
-Server listens on `PORT` (default 3000).
+Open **http://localhost:3000** (dashboard) or load **`extension/`** in Chrome (`chrome://extensions` → Load unpacked).
 
 ## API
 
-**POST /analyze**
-
-Body: `{ "task": "string" }`
-
-Runs a **multi-step Playwright loop** (Ollama proposes actions, the server applies them in a real browser, then re-reads the DOM until the model sets `done: true` or `MAX_ASSIST_STEPS` is reached). Response includes `url`, `beforeDom`, `analysis`, `actions`, and a **`steps`** array (one entry per model round).
-
-Task string can include:
-
-- `on <url>` — page to load (default: https://example.com)
-- `edit <text>` — placeholder edit text
-- `use playwright|puppeteer|selenium` — browser tool (default: playwright)
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /analyze` | Multi-step Playwright + LLM until `done` or max steps |
+| `POST /assist` | LangGraph assist (extension sends tab HTML) |
+| `GET /api/health` | Product, model, LLM probe |
+| `GET /api/opencomet/stack` | Open-stack metadata (engines, licenses, surfaces) |
+| `GET /api/memory/sessions` | Recent analyze/assist runs (local JSON log) |
+| Socket.IO `update` | Live stages: `parse`, `decide`, `screenshots`, `analyze` |
 
 **Example**
 
 ```bash
 curl -X POST http://localhost:3000/analyze \
   -H "Content-Type: application/json" \
-  -d '{"task": "Test form on https://example.com, edit CSS, demo visually, use playwright"}'
+  -d '{"task": "On https://google.com, search for golden duck, use playwright"}'
 ```
 
-**POST /assist**
+## LLM configuration
 
-Body: `{ "task": "string", "html": "string (optional)", "url": "string (optional)" }` — used by the extension when the active tab’s DOM is sent as `html`; response is `{ "analysis", "actions" }`.
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OLLAMA_MODEL` / `MODEL` | `llama3.2` | Model id (`llama3.1`, `mistral`, …) |
+| `OLLAMA_URL` | `http://localhost:11434/api/generate` | Ollama generate endpoint |
+| `LLM_PROVIDER` | `ollama` | Set `vllm` when using vLLM |
+| `VLLM_BASE_URL` | — | e.g. `http://localhost:8000` |
+| `VLLM_API_KEY` | — | Optional bearer token |
 
-**Socket.IO**
+Recommended local models: **Llama 3.1 / 3.2**, **Mistral** (pull via `ollama pull`).
 
-Connect to receive `update` events: `parse`, `execute` (with `visuals`), `analyze` (with `analysis`).
+## Browser / agent env
 
-**Screenshots**
+| Variable | Default |
+|----------|---------|
+| `PORT` | `3000` |
+| `MAX_ASSIST_STEPS` | `8` |
+| `HEADLESS` | `1` (set `0` for visible browser) |
+| `ACTION_TIMEOUT_MS` | `5000` |
+| `DOM_RESPONSE_MAX_CHARS` | `100000` |
+| `PLAYWRIGHT_BROWSER` | `chromium` (or `firefox`) |
+| `AUTO_APPROVE_SENSITIVE` | unset — blocks pay/delete/password-like actions |
+| `AGENT_MEMORY_PATH` | `data/agent-memory.json` |
 
-Before/after screenshots: `GET /screenshots/before.png`, `GET /screenshots/after.png`.
+**Extension:** open the side panel → **Control plane** → set API base URL (default `http://localhost:3000`).
 
 ## Testing
 
-**Unit tests** (action helpers):
-
 ```bash
 npm test
-```
-
-**API end-to-end** (starts the server on a free port, or on `E2E_PORT` when set, POSTs `/analyze`, asserts response). **Requires Node 18+ and Playwright installed.**
-
-```bash
 npm run test:e2e
+npm run test:e2e:live   # LIVE_HEADED=1 for visible Chromium
 ```
 
-**Live browser smoke** — launches Chromium, loads example.com, then hits `/analyze` on a spawned server (same Playwright + Ollama requirements as above). Set `LIVE_HEADED=1` for a visible window.
+## Legacy name
 
-```bash
-npm run test:e2e:live
-```
+Package import name remains compatible: **`browser-assistant-swarm`** workflows map to **OpenComet Browser Assistant** v5. The npm package name is `opencomet-browser-assistant`.
 
-## Env
+## Related open projects
 
-- `PORT` — server port (default 3000)
-- `E2E_PORT` — fixed port for `npm run test:e2e` / `test:e2e:live` when set; otherwise a free port is chosen
-- `MAX_ASSIST_STEPS` — max Ollama rounds for `/analyze` multi-step loop (default `8`, capped at `20`)
-- `ASSIST_ACTION_SETTLE_MS` — pause after each round before re-reading the DOM (default `400`)
-- `HEADLESS=0` — run Playwright with GUI for server-driven flows (default is headless)
-- `LIVE_HEADED=1` — run `test:e2e:live` with a headed Chromium window
+- [OpenComet](https://github.com/svsairevanth/opencomet) — community Chrome extension (BYOK research agent)
+- This repo — **self-hosted control plane** with LangGraph + Playwright + local Ollama
 
-## Troubleshooting
+## License
 
-**Playwright: “Unable to locate package libicu74” / “Package libxml2 has no installation candidate”**
-
-`sudo npx playwright install-deps` targets older distros. On **Ubuntu 25.10** (and similar) install the equivalents manually:
-
-```bash
-sudo apt-get install -y libxml2-16 libicu76 libasound2t64
-```
-
-(Use `libasound2` instead of `libasound2t64` on older Ubuntu. Use `libicu72` if `libicu76` is not available.) Headless mode often works without these; only install if the browser fails to launch.
+MIT (see upstream contributions).

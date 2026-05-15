@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Browser Assistant Swarm",
-  "version": "1.0.0",
-  "description": "AI-powered side panel assistant for web navigation and analysis.",
+  "name": "OpenComet Browser Assistant",
+  "version": "2.0.0",
+  "description": "Open-source AI browser side panel — local LLM agent wired to the OpenComet control plane.",
   "permissions": [
     "sidePanel",
     "activeTab",
-    "scripting"
+    "scripting",
+    "storage"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -19,5 +20,12 @@
   },
   "action": {
     "default_title": "Click to open side panel"
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
 }

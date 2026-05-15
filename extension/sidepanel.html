@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Browser Assistant Swarm</title>
+  <title>OpenComet Browser Assistant</title>
   <style>
     :root {
       --bg: #f4f5f7;
@@ -148,12 +148,72 @@
       color: var(--text);
       font-weight: 600;
     }
+    .settings {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .settings summary {
+      cursor: pointer;
+      color: var(--text);
+      font-weight: 600;
+    }
+    .settings label {
+      display: block;
+      margin-top: 8px;
+    }
+    .settings input[type="url"] {
+      width: 100%;
+      margin-top: 4px;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.78rem;
+    }
+    .btn-secondary {
+      margin-top: 6px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .settings-hint {
+      margin: 6px 0 0;
+      min-height: 1em;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin-top: 8px;
+      cursor: pointer;
+    }
+    .checkbox-row input {
+      accent-color: var(--accent);
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1>Browser Assistant Swarm</h1>
-    <p>Ask about the active tab. Actions run on the page with highlights.</p>
+    <h1>OpenComet</h1>
+    <p>Describe the tab (vision) or instruct clicks/scrolls — actions run on the page with highlights.</p>
+    <details class="settings">
+      <summary>Control plane</summary>
+      <label for="backend-base">API base URL</label>
+      <input type="url" id="backend-base" value="http://localhost:3000" spellcheck="false">
+      <button type="button" id="save-backend" class="btn-secondary">Save</button>
+      <p class="settings-hint" id="backend-status"></p>
+      <label class="checkbox-row">
+        <input type="checkbox" id="use-screenshot">
+        Review tab via screenshot (vision model)
+      </label>
+      <p class="settings-hint">Describe / summarize tab uses vision automatically. Model: <code>ollama pull moondream</code></p>
+    </details>
   </header>
   <div id="chat-container" role="log" aria-live="polite" aria-relevant="additions">
     <div class="message ai-message">Hello! I can read this page and suggest next steps. What should we do?</div>
@@ -165,6 +225,7 @@
     </div>
     <div class="status" id="status"><strong>Ready</strong> — waiting for input</div>
   </footer>
+  <script src="visionIntent.js"></script>
   <script src="sidepanel.js"></script>
 </body>
 </html>

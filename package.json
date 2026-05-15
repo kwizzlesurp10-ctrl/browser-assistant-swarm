@@ -1,8 +1,10 @@
 {
-  "name": "browser-assistant-swarm",
-  "version": "4.0.0",
+  "name": "opencomet-browser-assistant",
+  "version": "5.1.0",
+  "description": "OpenComet Browser Assistant — open-source AI browser agent (LangGraph + Playwright + Ollama/vLLM)",
   "main": "server.js",
   "type": "commonjs",
+  "keywords": ["opencomet", "browser-assistant", "langgraph", "playwright", "ollama"],
   "dependencies": {
     "@langchain/core": "^1.1.32",
     "@langchain/langgraph": "^1.2.2",
@@ -20,6 +22,7 @@
     "start": "node server.js",
     "test": "node --test test/*.test.js",
     "test:e2e": "node scripts/e2e.js",
-    "test:e2e:live": "node scripts/e2e-live.js"
+    "test:e2e:live": "node scripts/e2e-live.js",
+    "vision:smoke": "node scripts/vision-smoke.js"
   }
 }

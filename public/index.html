@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenComet Browser Assistant</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>OpenComet Browser Assistant</h1>
+      <p>Chromium · LangGraph · Ollama / vLLM · Playwright</p>
+    </div>
+    <div class="status-pills" id="status-pills" aria-live="polite">
+      <span class="pill" id="pill-api">API …</span>
+      <span class="pill" id="pill-socket">Socket …</span>
+      <span class="pill" id="pill-ollama">Ollama …</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <main class="main">
+      <nav class="tabs" role="tablist" aria-label="Main">
+        <button type="button" class="tab active" data-tab="analyze" role="tab" aria-selected="true">Analyze</button>
+        <button type="button" class="tab" data-tab="assist" role="tab" aria-selected="false">Assist</button>
+        <button type="button" class="tab" data-tab="history" role="tab" aria-selected="false">History</button>
+        <button type="button" class="tab" data-tab="api" role="tab" aria-selected="false">API</button>
+      </nav>
+
+      <section id="panel-analyze" class="tab-panel" role="tabpanel">
+        <div class="card">
+          <h2>Multi-step browser task</h2>
+          <p class="hint">Runs Playwright + Ollama until done or max steps. Include URL and <code>use playwright</code> in the task, or use presets.</p>
+          <div class="preset-row" id="analyze-presets"></div>
+          <label for="task-analyze">Task</label>
+          <textarea id="task-analyze" rows="4" placeholder="e.g. On https://example.com, add a red border to h1, use playwright"></textarea>
+          <div class="field-row">
+            <label for="url-analyze">URL override <span class="optional">(optional)</span></label>
+            <input type="url" id="url-analyze" placeholder="https://example.com" autocomplete="url">
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn primary" id="run-analyze">Run analyze</button>
+            <button type="button" class="btn ghost" id="cancel-analyze" disabled>Cancel</button>
+            <span class="run-status" id="status-analyze" aria-live="polite"></span>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="open-result-tab-checkbox" checked>
+            Open result in a new tab when analysis completes (not during the run)
+          </label>
+          <div class="progress hidden" id="progress-analyze" aria-hidden="true"><span></span></div>
+        </div>
+      </section>
+
+      <section id="panel-assist" class="tab-panel hidden" role="tabpanel">
+        <div class="card">
+          <h2>DOM assist (extension flow)</h2>
+          <p class="hint">Send task + optional HTML from the active tab. Skips Playwright when HTML is provided.</p>
+          <label for="task-assist">Task</label>
+          <textarea id="task-assist" rows="3"></textarea>
+          <label for="url-assist">Page URL <span class="optional">(optional)</span></label>
+          <input type="url" id="url-assist" placeholder="https://example.com" autocomplete="url">
+          <label for="html-assist">HTML snippet <span class="optional">(optional)</span></label>
+          <textarea id="html-assist" rows="6" placeholder="Paste document.documentElement.outerHTML"></textarea>
+          <div class="toolbar">
+            <button type="button" class="btn primary" id="run-assist">Run assist</button>
+            <button type="button" class="btn ghost" id="cancel-assist" disabled>Cancel</button>
+            <span class="run-status" id="status-assist" aria-live="polite"></span>
+          </div>
+          <div class="progress hidden" id="progress-assist" aria-hidden="true"><span></span></div>
+        </div>
+      </section>
+
+      <section id="panel-history" class="tab-panel hidden" role="tabpanel">
+        <div class="card">
+          <div class="toolbar">
+            <h2>Run history</h2>
+            <button type="button" class="btn ghost sm" id="clear-history">Clear</button>
+          </div>
+          <ul class="history-list" id="history-list"></ul>
+          <p class="empty hidden" id="history-empty">No runs yet. Execute Analyze or Assist to populate history.</p>
+        </div>
+      </section>
+
+      <section id="panel-api" class="tab-panel hidden" role="tabpanel">
+        <div class="card">
+          <h2>HTTP API</h2>
+          <dl class="api-dl" id="api-meta"></dl>
+          <div class="endpoint">
+            <h3>POST /analyze</h3>
+            <pre class="code">{"task": "string"}</pre>
+            <button type="button" class="btn ghost sm copy-curl" data-endpoint="analyze">Copy curl</button>
+          </div>
+          <div class="endpoint">
+            <h3>POST /assist</h3>
+            <pre class="code">{"task": "string", "html"?: "string", "url"?: "string"}</pre>
+            <button type="button" class="btn ghost sm copy-curl" data-endpoint="assist">Copy curl</button>
+          </div>
+          <div class="endpoint">
+            <h3>GET /api/health</h3>
+            <pre class="code" id="health-json">{}</pre>
+          </div>
+          <div class="endpoint">
+            <h3>GET /api/memory/sessions</h3>
+            <button type="button" class="btn ghost sm" id="load-memory">Load sessions</button>
+            <pre class="code" id="memory-json">[]</pre>
+          </div>
+          <div class="endpoint">
+            <h3>Screenshots</h3>
+            <p class="hint">
+              <code>GET /screenshots/before.png</code> · <code>after.png</code> ·
+              <code>tab.png</code> (extension vision capture)
+            </p>
+          </div>
+          <div class="endpoint">
+            <h3>POST /assist/vision</h3>
+            <pre class="code">{"task": "describe this tab", "imageBase64": "…", "url"?: "…"}</pre>
+            <p class="hint">Uses <code>OLLAMA_VISION_MODEL</code> (default <code>llava</code>).</p>
+          </div>
+          <div class="endpoint">
+            <h3>Socket.IO</h3>
+            <p class="hint">Event <code>update</code> — stages: <code>parse</code>, <code>decide</code>, <code>analyze</code></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card results-card">
+        <nav class="subtabs" role="tablist" aria-label="Results">
+          <button type="button" class="subtab active" data-view="json">JSON</button>
+          <button type="button" class="subtab" data-view="steps">Steps</button>
+          <button type="button" class="subtab" data-view="actions">Actions</button>
+          <button type="button" class="subtab" data-view="dom">DOM</button>
+        </nav>
+        <div id="view-json" class="result-view">
+          <div class="toolbar sm">
+            <h2>Response</h2>
+            <button type="button" class="btn ghost sm" id="copy-json">Copy</button>
+          </div>
+          <pre class="code block" id="result-json">{}</pre>
+        </div>
+        <div id="view-steps" class="result-view hidden">
+          <ol class="timeline" id="steps-timeline"></ol>
+          <p class="empty" id="steps-empty">No steps yet.</p>
+        </div>
+        <div id="view-actions" class="result-view hidden">
+          <ul class="action-list" id="actions-list"></ul>
+          <div class="analysis-box hidden" id="analysis-box">
+            <h3>Analysis</h3>
+            <p id="analysis-reasoning"></p>
+            <p id="analysis-done"></p>
+          </div>
+          <p class="empty" id="actions-empty">No actions yet.</p>
+        </div>
+        <div id="view-dom" class="result-view hidden">
+          <div class="toolbar sm dom-toolbar">
+            <h2>DOM snapshot</h2>
+            <span class="meta" id="dom-meta"></span>
+            <div class="dom-toolbar-actions">
+              <input
+                type="search"
+                id="dom-filter"
+                class="input sm"
+                placeholder="Filter nodes…"
+                autocomplete="off"
+              />
+              <button type="button" class="btn ghost sm" id="dom-copy-selector" disabled>
+                Copy selector
+              </button>
+              <button type="button" class="btn ghost sm" id="dom-toggle-raw" aria-pressed="false">
+                Raw HTML
+              </button>
+            </div>
+          </div>
+          <div id="dom-nav-root" class="dom-nav-root" aria-label="DOM tree"></div>
+          <pre class="code block dom hidden" id="dom-preview">(empty)</pre>
+        </div>
+      </section>
+    </main>
+
+    <aside class="sidebar">
+      <section class="card">
+        <div class="toolbar sm">
+          <h2>Live updates</h2>
+          <button type="button" class="btn ghost sm" id="clear-log">Clear</button>
+        </div>
+        <div class="filter-chips" id="log-filters">
+          <button type="button" class="chip active" data-filter="all">All</button>
+          <button type="button" class="chip" data-filter="parse">parse</button>
+          <button type="button" class="chip" data-filter="decide">decide</button>
+          <button type="button" class="chip" data-filter="analyze">analyze</button>
+          <button type="button" class="chip" data-filter="screenshots">shots</button>
+          <button type="button" class="chip" data-filter="error">error</button>
+        </div>
+        <div class="log" id="live-log" aria-live="polite"></div>
+      </section>
+
+      <section class="card">
+        <div class="toolbar sm">
+          <h2>Screenshots</h2>
+          <a
+            class="btn ghost sm disabled"
+            id="open-result-tab"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-disabled="true"
+          >Open result page</a>
+        </div>
+        <div class="shots">
+          <a class="shot" id="link-before" href="/screenshots/before.png" target="_blank" rel="noopener">
+            <img id="shot-before" src="/screenshots/before.png" alt="Before screenshot" width="320" height="180">
+            <span>before.png</span>
+          </a>
+          <a class="shot" id="link-after" href="/screenshots/after.png" target="_blank" rel="noopener">
+            <img id="shot-after" src="/screenshots/after.png" alt="After screenshot" width="320" height="180">
+            <span>after.png</span>
+          </a>
+        </div>
+        <p class="hint">Updated after each analyze run. Click a thumbnail to enlarge; use “Open result page” for the live URL.</p>
+      </section>
+
+      <section class="card env-card">
+        <h2>Environment</h2>
+        <dl class="env-dl" id="env-dl"></dl>
+      </section>
+    </aside>
+  </div>
+
+  <dialog id="lightbox" class="lightbox">
+    <button type="button" class="lightbox-close" aria-label="Close">&times;</button>
+    <img id="lightbox-img" alt="">
+  </dialog>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
