@@ -14,6 +14,7 @@ const { Server } = require('socket.io');
 const diff = require('diff');
 const fs = require('fs');
 const path = require('path');
+const { runAnalyzeMultiStep } = require('./lib/runAnalyzeMultiStep');
 
 const SCREENSHOTS_DIR = path.join(__dirname, 'screenshots');
 if (!fs.existsSync(SCREENSHOTS_DIR)) {
@@ -166,13 +167,17 @@ app.post('/analyze', async (req, res) => {
   if (!task) return res.status(400).json({ error: 'Task required' });
 
   try {
-    const config = { configurable: { thread_id: `analyze-${Date.now()}` } };
-    const result = await runnableGraph.invoke({ task }, config);
+    const result = await runAnalyzeMultiStep({
+      task,
+      callOllama,
+      emit: (payload) => io.emit('update', payload),
+    });
     res.json({
       url: result.url,
       beforeDom: result.beforeDom,
       analysis: result.analysis,
       actions: result.actions,
+      steps: result.steps,
     });
   } catch (error) {
     console.error('Analyze Error:', error);

@@ -34,6 +34,8 @@ Server listens on `PORT` (default 3000).
 
 Body: `{ "task": "string" }`
 
+Runs a **multi-step Playwright loop** (Ollama proposes actions, the server applies them in a real browser, then re-reads the DOM until the model sets `done: true` or `MAX_ASSIST_STEPS` is reached). Response includes `url`, `beforeDom`, `analysis`, `actions`, and a **`steps`** array (one entry per model round).
+
 Task string can include:
 
 - `on <url>` — page to load (default: https://example.com)
@@ -62,17 +64,32 @@ Before/after screenshots: `GET /screenshots/before.png`, `GET /screenshots/after
 
 ## Testing
 
-End-to-end test (starts the server on a free port, or on `E2E_PORT` when set, POSTs `/analyze`, asserts response). **Requires Node 18+ and Playwright installed.**
+**Unit tests** (action helpers):
+
+```bash
+npm test
+```
+
+**API end-to-end** (starts the server on a free port, or on `E2E_PORT` when set, POSTs `/analyze`, asserts response). **Requires Node 18+ and Playwright installed.**
 
 ```bash
 npm run test:e2e
 ```
 
+**Live browser smoke** — launches Chromium, loads example.com, then hits `/analyze` on a spawned server (same Playwright + Ollama requirements as above). Set `LIVE_HEADED=1` for a visible window.
+
+```bash
+npm run test:e2e:live
+```
+
 ## Env
 
 - `PORT` — server port (default 3000)
-- `E2E_PORT` — port used by `npm run test:e2e` when set; otherwise a free port is chosen
-- `HEADLESS=0` — run browser with GUI (default is headless)
+- `E2E_PORT` — fixed port for `npm run test:e2e` / `test:e2e:live` when set; otherwise a free port is chosen
+- `MAX_ASSIST_STEPS` — max Ollama rounds for `/analyze` multi-step loop (default `8`, capped at `20`)
+- `ASSIST_ACTION_SETTLE_MS` — pause after each round before re-reading the DOM (default `400`)
+- `HEADLESS=0` — run Playwright with GUI for server-driven flows (default is headless)
+- `LIVE_HEADED=1` — run `test:e2e:live` with a headed Chromium window
 
 ## Troubleshooting
 

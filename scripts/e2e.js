@@ -106,8 +106,14 @@ function run() {
           if (typeof json.url !== 'string') throw new Error('Missing url');
           if (typeof json.beforeDom !== 'string') throw new Error('Missing beforeDom');
           if (typeof json.analysis !== 'object') throw new Error('Missing analysis');
+          if (!Array.isArray(json.steps)) throw new Error('Missing steps');
           if (json.url.includes(',')) throw new Error('URL must not contain comma');
-          console.log('E2E OK: url=%s, analysis keys=%s', json.url, Object.keys(json.analysis || {}).join(','));
+          console.log(
+            'E2E OK: url=%s, analysis keys=%s, steps=%s',
+            json.url,
+            Object.keys(json.analysis || {}).join(','),
+            json.steps.length
+          );
         })
         .finally(() => {
           child.kill('SIGTERM');
