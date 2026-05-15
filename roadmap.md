@@ -1,6 +1,6 @@
 # Browser Assistant Roadmap: browser-assistant-swarm
 
-## Status: Design Finalized (Phase 1 Starting)
+## Status: Phase 4 complete (maintenance mode)
 
 ### Phase 1: Chrome Extension Scaffolding (COMPLETED)
 - [x] Create `extension/` directory.
@@ -22,6 +22,6 @@
 - [x] Implement "Follow-along" navigation.
 
 ### Phase 4: Refinement & Testing
-- [ ] End-to-end testing with live browser.
-- [ ] Support for complex tasks (multi-step flows).
-- [ ] UI/UX polishing for the Side Panel.
+- [x] End-to-end testing with live browser.
+- [x] Support for complex tasks (multi-step flows).
+- [x] UI/UX polishing for the Side Panel.

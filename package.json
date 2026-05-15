@@ -18,6 +18,8 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test:e2e": "node scripts/e2e.js"
+    "test": "node --test test/*.test.js",
+    "test:e2e": "node scripts/e2e.js",
+    "test:e2e:live": "node scripts/e2e-live.js"
   }
 }
