@@ -1,4 +1,4 @@
-console.log('DOMAnalyzer Content Script Loaded');
+console.log('Browser Assistant Swarm content script loaded');
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'getDOM') {

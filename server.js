@@ -117,7 +117,7 @@ async function decideActions(state) {
     This is step ${step}.
     
     User Task: "${task}"
-    DOM Snippet (simplified): ${beforeDom.substring(0, 8000)}...
+    DOM Snippet (simplified): ${(beforeDom || '').substring(0, 8000)}...
     
     Available Actions:
     1. {"type": "inject-css", "value": "CSS_CODE"}
@@ -161,6 +161,25 @@ const graph = new StateGraph(StateAnnotation)
 const memory = new MemorySaver();
 const runnableGraph = graph.compile({ checkpointer: memory });
 
+app.post('/analyze', async (req, res) => {
+  const { task } = req.body;
+  if (!task) return res.status(400).json({ error: 'Task required' });
+
+  try {
+    const config = { configurable: { thread_id: `analyze-${Date.now()}` } };
+    const result = await runnableGraph.invoke({ task }, config);
+    res.json({
+      url: result.url,
+      beforeDom: result.beforeDom,
+      analysis: result.analysis,
+      actions: result.actions,
+    });
+  } catch (error) {
+    console.error('Analyze Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.post('/assist', async (req, res) => {
   const { task, html, url } = req.body;
   if (!task) return res.status(400).json({ error: 'Task required' });
@@ -183,5 +202,5 @@ app.post('/assist', async (req, res) => {
 });
 
 server.listen(PORT, () =>
-  console.log(`DOMAnalyzer Multi-Step API (Ollama) on port ${PORT}`)
+  console.log(`Browser Assistant Swarm API (Ollama) on port ${PORT}`)
 );

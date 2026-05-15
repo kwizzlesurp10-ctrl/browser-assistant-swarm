@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "DOMAnalyzer Browser Assistant",
+  "name": "Browser Assistant Swarm",
   "version": "1.0.0",
   "description": "AI-powered side panel assistant for web navigation and analysis.",
   "permissions": [

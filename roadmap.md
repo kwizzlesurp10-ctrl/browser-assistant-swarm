@@ -1,4 +1,4 @@
-# Browser Assistant Roadmap: domanalyzer-swarm-v4
+# Browser Assistant Roadmap: browser-assistant-swarm
 
 ## Status: Design Finalized (Phase 1 Starting)
 
